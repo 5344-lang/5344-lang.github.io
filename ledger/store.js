@@ -80,8 +80,14 @@ const STORE = (() => {
   const write = (id, range, values) => json(`${SHEETS}${id}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ range, values }) });
   const read = async range => (await json(`${SHEETS}${sheet}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`)).values || [];
 
-  const START = 2, END = 1001, SEND = 401;
+  const START = 2, END = 3001, SEND = 1101;
   const toRow = (v, i) => ({ row: i + START, photo: !!v[1], link: v[1] || '', date: asDate(v[2]), amount: Number(v[3]) || 0, shop: String(v[4] ?? ''), cat: String(v[5] ?? ''), pay: String(v[6] ?? ''), memo: String(v[7] ?? '') });
+  /* 가득 차면 지난 장부는 드라이브에 두고 빈 장부를 새로 만들어요. */
+  async function renew(what) {
+    if (!confirm(`${what}이 가득 찼어요. 새 장부를 만들까요? 지난 장부는 드라이브에 그대로 남아요.`)) throw new Error('새 장부를 만들지 않아 저장하지 않았어요.');
+    await json(`${DRIVE}/${sheet}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: `사장님 장부 (${now().slice(0, 10)}까지)`, appProperties: { ledger: 'old' } }) });
+    await prepare();
+  }
   const same = (a, b) => a && b && a.date === b.date && a.amount === b.amount && a.shop === b.shop;
   const last = (v, test) => { let i = v.length; while (i && !test(v[i - 1])) i--; return i; };
 
@@ -117,7 +123,7 @@ const STORE = (() => {
       let row = p.row || e.row, link = e.link || '';
       if (e.row && !p.row) { const cur = all[e.row - START] && toRow(all[e.row - START], e.row - START); if (!same(cur, e.was || e)) throw new Error('시트가 그사이 바뀌었어요. 처음 화면으로 갔다가 다시 열어 주세요.'); }
       if (!row) row = last(all, v => v && (v[2] || v[3])) + START;
-      if (row > END) throw new Error('지출 1,000건이 가득 찼어요. 시트를 새로 만들어야 해요.');
+      if (row > END) { await renew('지출 3,000건'); row = START; }
       if (e.photoData) link = p.link || (p.link = await upload(e));
       p.row = row;
       const at = e.row ? (all[e.row - START][0] || now()) : now();
@@ -133,7 +139,7 @@ const STORE = (() => {
     async sale(s) {
       const v = await read(`매출!A2:A${SEND}`); let i = v.findIndex(x => asDate(x[0]) === s.date);
       if (i < 0) i = last(v, x => x && x[0]);
-      if (i + 2 > SEND) throw new Error('매출 400일이 가득 찼어요. 시트를 새로 만들어야 해요.');
+      if (i + 2 > SEND) { await renew('매출 1,100일'); i = 0; }
       await write(sheet, `매출!A${i + 2}:D${i + 2}`, [[toSerial(s.date), s.card, s.cash, s.app]]);
     },
     async picture(e) {
