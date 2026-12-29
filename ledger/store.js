@@ -131,6 +131,7 @@ const STORE = (() => {
       const at = e.row ? (all[e.row - START][0] || now()) : now();
       await write(sheet, `지출!A${row}:H${row}`, [[at, link, toSerial(e.date), e.amount, e.shop, e.cat, e.pay, e.memo]]);
     },
+    async note(name, t) { await json(UP + '?uploadType=multipart&fields=id', multipart({ name, mimeType: 'text/plain', parents: [folder] }, new Blob([t], { type: 'text/plain' }))); },
     /* 사진 글자는 쓰는 사람 드라이브가 읽어요. 읽느라 만든 임시 문서는 바로 지워요. */
     async text(photoData) {
       const raw = await (await fetch(photoData)).blob();

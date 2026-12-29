@@ -47,16 +47,16 @@ const RECEIPT = (() => {
     const top = [...S].sort((a, b) => b[1] - a[1] || b[0] - a[0]);
     if (!top.length) { const m = Math.max(0, ...all); return m ? { value: m, sure: false } : null; }
     const [v, s] = top[0], next = top[1] ? top[1][1] : 0;
-    return { value: v, sure: (v === eq || (why.get(v) || 0) >= 2) && s - next >= 1.5 };
+    return { value: v, sure: (v === eq || (why.get(v) || 0) >= 2 || (why.get(v) && top.length === 1 && v === Math.max(...all))) && s - next >= 1.5 };
   }
 
   const BADSHOP = /영수증|매출전표|전표|신용|승인|카드|고객|매장용|가맹점용|회원용|주문|테이블|번호|대표|사업자|주소|전화|TEL|FAX|일시|일자|감사|환영|교환|환불|상품|품명|단가|수량|금액|합계|POS|계산원|담당|캐셔|WWW|HTTP|\.com|\.kr|RECEIPT|[가-힣]{1,4}(특별시|광역시|시|도)[가-힣]*(시|군|구)|(로|길)\d|\d{3}-\d/i;
-  const clean = s => s.replace(/^[\s\W_]+(?=[가-힣A-Za-z0-9(])/, '').replace(/^\(?(주|유|株)\)|㈜|주식회사/g, ' ').replace(/[\s:|*=\-_.,]+$/, '').replace(/\s+/g, ' ').trim().slice(0, 40);
+  const clean = s => s.replace(/^[^가-힣A-Za-z0-9(㈜]+/, '').replace(/^\(?(주|유|株)\)|㈜|주식회사/g, ' ').replace(/[\s:|*=\-_.,]+$/, '').replace(/\s+/g, ' ').trim().slice(0, 40);
   function shop(lines) {
     const L = /(?:상\s?호\s?명?|가\s?맹\s?점\s?명|매\s?장\s?명|점\s?포\s?명|업\s?체\s?명|판매자)\s*[)\]]?\s*[:：]?\s*(.*)$/;
     for (let i = 0; i < lines.length; i++) {
       const m = L.exec(lines[i]); if (!m || /가맹점\s?번호/.test(lines[i])) continue;
-      for (const c of [m[1].split(/\s{2,}|대\s?표|사업자|TEL|전화/i)[0], lines[i + 1] || '']) { const v = clean(c.replace(/^[^가-힣A-Za-z0-9(㈜]+/, '')); if (/[가-힣A-Za-z]{2}/.test(v) && !BADSHOP.test(flat(v))) return { value: v, sure: true }; }
+      for (const c of [m[1].split(/\s{2,}|대\s?표|성\s?명|사업자|TEL|전화/i)[0], lines[i + 1] || '']) { const v = clean(c.replace(/^[^가-힣A-Za-z0-9(㈜]+/, '')); if (/[가-힣A-Za-z]{2}/.test(v) && !BADSHOP.test(flat(v))) return { value: v, sure: true }; }
     }
     for (const l of lines.slice(0, 8)) { const v = clean(l.replace(/\[.*?\]/g, '')); if (/[가-힣A-Za-z]{2}/.test(v) && !BADSHOP.test(flat(v)) && !/\d{4,}/.test(v)) return { value: v, sure: false }; }
     return null;

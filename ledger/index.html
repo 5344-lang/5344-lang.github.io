@@ -69,6 +69,8 @@ input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
 .two{display:flex;gap:8px}.two .in{flex:1}.two button{flex:none;min-height:54px;padding:0 16px;border:1px solid #B9BECB;border-radius:8px;background:#fff}
 .tot{display:flex;justify-content:space-between;align-items:baseline;border-top:1.5px dashed #B9BECB;margin-top:26px;padding-top:14px}.tot b{font-size:26px;font-weight:800}
 
+.see{background:#FFF6D6;border-color:#C99A00}.why{font-size:14px;color:#6B5200;margin-top:6px}.why.hard{color:var(--red);font-weight:600}.why:empty{display:none}
+.scan{display:flex;gap:10px;align-items:center;min-height:44px;margin-top:10px;font-size:15px;color:var(--sub)}.scan:empty{display:none}.scan .spin{flex:none;border-color:#CBD5F2;border-top-color:var(--blue)}
 /* 아래 고정 */
 .bar{position:fixed;left:0;right:0;bottom:calc(64px + var(--b));z-index:4;background:#fff;padding:10px 20px;border-top:1px solid var(--line)}
 .save{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;max-width:480px;margin:0 auto;min-height:56px;border:0;border-radius:10px;background:var(--blue);color:#fff;font-size:17px;font-weight:700}.save:disabled{background:#8391BC;cursor:default}
@@ -117,10 +119,10 @@ nav em{position:absolute;top:7px;left:calc(50% + 8px);min-width:18px;height:18px
       <div class="photo" id="ph"><div class="pick" id="pick">
         <label>영수증 찍기<input id="cam" type="file" accept="image/*" capture="environment"></label>
         <label>앨범에서 고르기<input id="alb" type="file" accept="image/*"></label></div></div>
-      <div class="err" id="e-photo" role="alert"></div>
-      <div class="f"><label for="amt">금액</label><div class="won xl"><input class="in n" id="amt" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="e-amt"></div><div class="err" id="e-amt" role="alert"></div></div>
-      <div class="f"><label for="shop">어디서</label><div class="chips shops" id="shops"></div><input class="in" id="shop" autocomplete="off" maxlength="40" placeholder="가게 이름"></div>
-      <div class="f"><label for="date">쓴 날</label><div class="two"><input class="in" type="date" id="date"><button type="button" id="yest">어제</button></div><div class="err" id="e-date" role="alert"></div></div>
+      <div class="err" id="e-photo" role="alert"></div><div class="scan" id="scan" role="status"></div>
+      <div class="f"><label for="amt">금액</label><div class="won xl"><input class="in n" id="amt" inputmode="numeric" autocomplete="off" placeholder="0" aria-describedby="e-amt"></div><div class="err" id="e-amt" role="alert"></div><div class="why" id="w-amt"></div></div>
+      <div class="f"><label for="shop">어디서</label><div class="chips shops" id="shops"></div><input class="in" id="shop" autocomplete="off" maxlength="40" placeholder="가게 이름"><div class="why" id="w-shop"></div></div>
+      <div class="f"><label for="date">쓴 날</label><div class="two"><input class="in" type="date" id="date"><button type="button" id="yest">어제</button></div><div class="err" id="e-date" role="alert"></div><div class="why" id="w-date"></div></div>
       <div class="f"><div class="lab">분류</div><div class="chips" id="cats"></div></div>
       <div class="f"><div class="lab">결제</div><div class="chips" id="pays"></div></div>
       <div class="f"><label for="memo">메모 <small>안 적어도 돼요</small></label><input class="in" id="memo" autocomplete="off" maxlength="80"></div>
@@ -154,7 +156,7 @@ nav em{position:absolute;top:7px;left:calc(50% + 8px);min-width:18px;height:18px
 <p class="ln"><span>사진</span><b>내 드라이브</b></p><p class="ln"><span>금액</span><b>내 구글시트</b></p><p class="ln"><span>판매자가 보는 것</span><b>없음</b></p></div>
 <div class="err" id="hmsg" role="alert"></div><button id="login">구글로 시작하기</button><p class="hn">이 앱이 만든 장부와 사진만 다뤄요. 드라이브의 다른 파일은 볼 수 없어요. <a href="privacy.html">개인정보 안내</a></p></div>
 <div id="wait" hidden><span class="spin"></span>장부를 준비하는 중이에요</div>
-<script src="store.js"></script>
+<script src="store.js"></script><script src="read.js"></script>
 <script>
 {
 const $=q=>document.querySelector(q),$$=q=>[...document.querySelectorAll(q)],won=n=>Number(n).toLocaleString('ko-KR'),num=el=>Number(el.value.replace(/\D/g,''))||0;
@@ -176,7 +178,7 @@ function chips(box,list,cur,set){box.replaceChildren(...list.map(v=>{const b=el(
 function form(){
   chips($('#cats'),CATS,cat,v=>cat=v);chips($('#pays'),PAYS,pay,v=>pay=v);
   const s=[];D.rows.slice().sort((a,b)=>b.row-a.row).forEach(r=>{if(r.shop&&s.length<8&&!s.some(x=>x.shop===r.shop))s.push(r)});
-  $('#shops').hidden=!s.length;$('#shops').replaceChildren(...s.map(r=>{const b=el('button','',r.shop);b.type='button';b.onclick=()=>{$('#shop').value=r.shop;cat=r.cat;pay=r.pay;form()};return b}));
+  $('#shops').hidden=!s.length;$('#shops').replaceChildren(...s.map(r=>{const b=el('button','',r.shop);b.type='button';b.onclick=()=>{mine.shop=1;mark('shop','');$('#shop').value=r.shop;cat=r.cat;pay=r.pay;form()};return b}));
 }
 function pic(){
   const p=$('#ph');p.querySelectorAll(':scope>img,.re').forEach(x=>x.remove());const has=photo||(edit&&edit.photo);$('#pick').hidden=!!has;if(!has)return;
@@ -209,25 +211,41 @@ function go(t,keep){
   tab=t;['home','put','sale','miss'].forEach(x=>$('#'+x).hidden=x!==t);$$('nav button').forEach(b=>b.dataset.t===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
   $('#bar').hidden=t!=='put'&&t!=='sale';again=false;label();scrollTo(0,0);
 }
-function clear(){edit=null;photo=cat=pay='';['#amt','#shop','#memo'].forEach(q=>$(q).value='');$('#date').value=today();err('amt','');err('date','');$('#e-photo').textContent='';$('#ptitle').textContent='영수증 넣기';$('#del').hidden=true;id=uid();form();pic()}
+function clear(){edit=null;photo=cat=pay='';['#amt','#shop','#memo'].forEach(q=>$(q).value='');$('#date').value=today();err('amt','');err('date','');$('#e-photo').textContent='';$('#ptitle').textContent='영수증 넣기';$('#del').hidden=true;mine={};unmark();id=uid();form();pic()}
 function open(r){clear();edit=r;$('#amt').value=won(r.amount);$('#shop').value=r.shop;$('#memo').value=r.memo||'';$('#date').value=r.date;cat=r.cat;pay=r.pay;$('#ptitle').textContent='적은 것 고치기';const d=$('#del');d.hidden=false;d.textContent='지우기';form();pic();go('put',1);if(r.photo&&!r.thumb&&STORE.picture)STORE.picture(r).then(u=>{if(u&&edit===r){r.thumb=u;pic()}}).catch(()=>{})}
 /* 휴대폰 사진은 커서 글자가 읽히는 크기로 줄여 올려요. */
 const shrink=f=>new Promise((ok,no)=>{const bad=()=>no(new Error('이 사진은 열 수 없어요. 다른 사진을 골라 주세요.')),R=new FileReader();R.onerror=bad;R.onload=()=>{const i=new Image();i.onerror=bad;i.onload=()=>{const k=Math.min(1,1800/Math.max(i.naturalWidth,i.naturalHeight)),c=document.createElement('canvas');c.width=Math.round(i.naturalWidth*k);c.height=Math.round(i.naturalHeight*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/jpeg',.82))};i.src=R.result};R.readAsDataURL(f)});
-async function onPhoto(e){const f=e.target.files[0];if(!f)return;$('#e-photo').textContent='';try{photo=await shrink(f)}catch(x){$('#e-photo').textContent=x.message}e.target.value='';pic()}
+async function onPhoto(e){const f=e.target.files[0];if(!f)return;$('#e-photo').textContent='';try{photo=await shrink(f)}catch(x){$('#e-photo').textContent=x.message;e.target.value='';return pic()}e.target.value='';pic();if(!edit)scan()}
+/* 사진에서 읽은 값은 노랗게 보여 주고, 손으로 고치면 표시를 지워요. */
+const mark=(k,t,hard)=>{$('#'+k).classList.toggle('see',!!t);const w=$('#w-'+k);w.textContent=t||'';w.classList.toggle('hard',!!hard)};
+const unmark=()=>{['amt','shop','date'].forEach(k=>mark(k,''));$('#scan').replaceChildren();reading=0;doubt=false};
+let reading=0,doubt=false,mine={};
+async function scan(){
+  if(!STORE.text)return;const me=reading=Date.now(),S=$('#scan');S.replaceChildren(el('span','spin'),el('span','','영수증을 읽는 중이에요. 기다리지 않고 직접 적어도 돼요.'));
+  let r;try{r=RECEIPT(await STORE.text(photo),today())}catch(x){if(reading===me)S.replaceChildren(el('span','','사진은 넣었어요. 글자를 읽지 못해서 직접 적어 주세요.'));return}
+  if(reading!==me||tab!=='put')return;let n=0;
+  if(r.amount&&!mine.amt){$('#amt').value=won(r.amount.value);err('amt','');doubt=!r.amount.sure;mark('amt',doubt?'금액이 틀릴 수 있어요. 영수증의 합계와 맞춰 봐 주세요.':'사진에서 읽었어요. 합계와 같은지 봐 주세요.',doubt);n++}
+  if(r.date&&!mine.date){$('#date').value=r.date.value;okDate('date');mark('date',r.date.sure?'사진에서 읽었어요.':'날짜가 맞는지 봐 주세요.',!r.date.sure);n++}
+  else if(!r.date&&!mine.date)mark('date','날짜를 찾지 못해 오늘로 두었어요.',1);
+  if(r.shop&&!mine.shop){$('#shop').value=r.shop.value;mark('shop',r.shop.sure?'사진에서 읽었어요.':'가게 이름이 맞는지 봐 주세요.',!r.shop.sure);n++;
+    const k=s=>s.replace(/\s/g,''),p=D.rows.slice().sort((a,b)=>b.row-a.row).find(x=>x.shop&&k(x.shop)===k(r.shop.value));if(p){if(!cat)cat=p.cat;if(!pay)pay=p.pay}form()}
+  S.replaceChildren(el('span','',n?'노란 칸은 사진에서 읽은 값이에요. 맞으면 바로 넣어 주세요.':'글자를 찾지 못했어요. 직접 적어 주세요.'));
+}
 async function load(){D=await STORE.load();draw();form()}
 
 $$('nav button').forEach(b=>b.onclick=()=>go(b.dataset.t));$('#warn').onclick=()=>go('miss');
 const move=k=>{const[y,m]=month.split('-').map(Number),d=new Date(y,m-1+k,1);month=iso(d).slice(0,7);draw()};$('#prev').onclick=()=>move(-1);$('#next').onclick=()=>move(1);
 $('#cam').onchange=$('#alb').onchange=onPhoto;
-$('#amt').oninput=e=>{comma(e.target);if($('#e-amt').textContent)okAmt()};$('#amt').onblur=()=>{if(tab==='put'&&!busy)okAmt()};
+$('#shop').oninput=()=>{mine.shop=1;mark('shop','')};$('#date').addEventListener('input',()=>{mine.date=1;mark('date','')});
+$('#amt').oninput=e=>{mine.amt=1;doubt=false;mark('amt','');comma(e.target);if($('#e-amt').textContent)okAmt()};$('#amt').onblur=()=>{if(tab==='put'&&!busy)okAmt()};
 $('#date').onchange=$('#date').onblur=()=>okDate('date');$('#sdate').onchange=$('#sdate').onblur=()=>okDate('sdate');
-$('#yest').onclick=()=>{const d=new Date();d.setDate(d.getDate()-1);$('#date').value=iso(d);okDate('date')};
+$('#yest').onclick=()=>{const d=new Date();d.setDate(d.getDate()-1);mine.date=1;mark('date','');$('#date').value=iso(d);okDate('date')};
 $$('.s').forEach(i=>i.oninput=()=>{comma(i);$('#stot').textContent=won(sales().reduce((a,b)=>a+b))+'원';$('#e-sale').textContent='';again=false;label()});
 $('#sdate').addEventListener('change',()=>{again=false;label()});
 $('#del').onclick=async()=>{const d=$('#del');if(busy)return;if(d.textContent==='지우기'){d.textContent='한 번 더 누르면 지워요';return}busy=true;label();try{await STORE.remove(edit);busy=false;await load();go('home');say('지웠어요.')}catch(x){busy=false;say(why(x),1)}label()};
 $('#save').onclick=async()=>{
   if(busy)return;
-  if(tab==='put'){const a=okAmt(),b=okDate('date');if(!a||!b){$(a?'#date':'#amt').focus();return}}
+  if(tab==='put'){const a=okAmt(),b=okDate('date');if(!a||!b){$(a?'#date':'#amt').focus();return}if(doubt){doubt=false;err('amt','영수증 합계와 맞으면 한 번 더 눌러 주세요.');$('#amt').scrollIntoView({block:'center'});return}}
   else{if(!okDate('sdate'))return;if(!sales().some(v=>v)){err('sale','금액을 하나는 적어 주세요.');$('#s-card').focus();return}
     if(!again&&D.sales.some(s=>s.date===$('#sdate').value)){again=true;err('sale','이 날짜는 이미 적혀 있어요. 바꾸려면 아래 버튼을 한 번 더 눌러 주세요.');label();return}}
   busy=true;label();
