@@ -1,0 +1,153 @@
+/* 저장하는 곳: 쓰는 사람의 구글 드라이브.
+   이 앱이 만든 시트와 사진만 읽고 써요(drive.file). 판매자 서버로 보내는 것은 없어요. */
+const CLIENT_ID = '903172799700-fiadro5knlv2a5srqui73dg0vemqnfo8.apps.googleusercontent.com';
+const STORE = (() => {
+  const SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const HOME = location.origin + location.pathname.replace(/index\.html$/, '');
+  const DRIVE = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files', SHEETS = 'https://sheets.googleapis.com/v4/spreadsheets/';
+  const K = 'ledger.';
+  const get = k => { try { return JSON.parse(localStorage.getItem(K + k)); } catch { return null; } };
+  const set = (k, v) => v == null ? localStorage.removeItem(K + k) : localStorage.setItem(K + k, JSON.stringify(v));
+  const p2 = n => String(n).padStart(2, '0');
+  const toSerial = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5 + 25569; };
+  const fromSerial = n => new Date(Math.round((n - 25569) * 864e5)).toISOString().slice(0, 10);
+  const asDate = v => typeof v === 'number' ? fromSerial(v) : /^\d{4}-\d{2}-\d{2}/.test(v || '') ? v.slice(0, 10) : '';
+  const now = () => { const d = new Date(); return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`; };
+  let sheet, folder;
+
+  /* ---- 로그인 ---- */
+  const token = () => { const t = get('token'); return t && t.until > Date.now() + 60000 ? t.value : ''; };
+  function login(silent) {
+    const state = crypto.randomUUID();
+    set('state', state); set('asked', Date.now());
+    const q = new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: HOME, response_type: 'token', scope: SCOPE, state, include_granted_scopes: 'false' });
+    if (silent) q.set('prompt', 'none');
+    location.assign('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+    return new Promise(() => {});
+  }
+  function comeBack() {
+    if (!location.hash.includes('state=')) return '';
+    const h = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', HOME);
+    const ok = h.get('state') === get('state'); set('state', null);
+    if (!ok) return 'state';
+    if (h.get('error')) return h.get('error');
+    if (!(h.get('scope') || '').includes('drive.file')) return 'scope';
+    set('token', { value: h.get('access_token'), until: Date.now() + Number(h.get('expires_in')) * 1000 });
+    set('linked', true);
+    return '';
+  }
+
+  async function api(url, opt = {}, retry = 2) {
+    if (!token()) { await onExpire(); }
+    let r;
+    try { r = await fetch(url, { ...opt, headers: { Authorization: 'Bearer ' + token(), ...(opt.headers || {}) } }); }
+    catch { throw new Error('인터넷이 끊겼어요. 적은 내용은 그대로 있으니 연결되면 다시 눌러 주세요.'); }
+    if (r.ok) return r;
+    if (r.status === 401) { set('token', null); await onExpire(); }
+    if ((r.status === 429 || r.status >= 500) && retry) { await new Promise(z => setTimeout(z, 1200 * (3 - retry))); return api(url, opt, retry - 1); }
+    const body = await r.text(); const e = new Error(/storageQuota/.test(body) ? '구글 드라이브 용량이 가득 찼어요. 자리를 비우고 다시 눌러 주세요.' : r.status === 404 ? '장부 시트를 찾지 못했어요. 드라이브 휴지통을 확인해 주세요.' : `구글이 받지 못했어요(${r.status}). 잠시 뒤 다시 눌러 주세요.`);
+    e.status = r.status; throw e;
+  }
+  const json = async (u, o) => (await api(u, o)).json();
+  /* 로그인은 한 시간마다 풀려요. 적던 내용을 넣어 두고 다녀와요. */
+  async function onExpire() { window.LEDGER_DRAFT && set('draft', window.LEDGER_DRAFT()); return login(true); }
+
+  function multipart(meta, blob) {
+    const b = 'ledger' + crypto.randomUUID();
+    return { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + b }, body: new Blob([`--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n--${b}\r\nContent-Type: ${blob.type}\r\n\r\n`, blob, `\r\n--${b}--`]) };
+  }
+  const find = async kind => {
+    const q = `appProperties has { key='ledger' and value='${kind}' } and trashed=false`;
+    const f = (await json(DRIVE + '?' + new URLSearchParams({ q, fields: 'files(id)', orderBy: 'createdTime', pageSize: '1' }))).files[0];
+    return f && f.id;
+  };
+
+  /* 처음이면 드라이브에 폴더와 시트를 만들고, 폰을 바꿨으면 있던 것을 찾아요. */
+  async function prepare() {
+    folder = await find('photos');
+    if (!folder) folder = (await json(DRIVE + '?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: '사장님 장부', mimeType: 'application/vnd.google-apps.folder', appProperties: { ledger: 'photos' } }) })).id;
+    sheet = await find('sheet');
+    if (!sheet) {
+      const t = await fetch('template.xlsx'); if (!t.ok) throw new Error('장부 양식을 불러오지 못했어요. 다시 열어 주세요.');
+      const x = new Blob([await t.arrayBuffer()], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+      const id = (await json(UP + '?uploadType=multipart&fields=id', multipart({ name: '사장님 장부', mimeType: 'application/vnd.google-apps.spreadsheet', parents: [folder], appProperties: { ledger: 'sheet' } }, x))).id;
+      const d = new Date();
+      await write(id, '이번 달!C3:C4', [[d.getFullYear()], [d.getMonth() + 1]]);
+      sheet = id;
+    }
+  }
+  const write = (id, range, values) => json(`${SHEETS}${id}/values/${encodeURIComponent(range)}?valueInputOption=RAW`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ range, values }) });
+  const read = async range => (await json(`${SHEETS}${sheet}/values/${encodeURIComponent(range)}?valueRenderOption=UNFORMATTED_VALUE&dateTimeRenderOption=SERIAL_NUMBER`)).values || [];
+
+  const START = 2, END = 1001, SEND = 401;
+  const toRow = (v, i) => ({ row: i + START, photo: !!v[1], link: v[1] || '', date: asDate(v[2]), amount: Number(v[3]) || 0, shop: String(v[4] ?? ''), cat: String(v[5] ?? ''), pay: String(v[6] ?? ''), memo: String(v[7] ?? '') });
+  const same = (a, b) => a && b && a.date === b.date && a.amount === b.amount && a.shop === b.shop;
+  const last = (v, test) => { let i = v.length; while (i && !test(v[i - 1])) i--; return i; };
+
+  const done = {}; // 같은 저장을 다시 누르면 같은 줄에 다시 써요
+  async function upload(e) {
+    const raw = await (await fetch(e.photoData)).blob();
+    const name = [e.date, (e.shop || '가게 이름 없음').replace(/[\\/:*?"<>|]/g, ' '), e.amount + '원'].join('_') + '.jpg';
+    return (await json(UP + '?uploadType=multipart&fields=webViewLink', multipart({ name, parents: [folder] }, raw))).webViewLink;
+  }
+
+  return {
+    async start() {
+      const bad = comeBack();
+      if (!token()) {
+        const loop = Date.now() - (get('asked') || 0) < 20000;
+        if (!bad && get('linked') && !loop) return login(true);
+        document.querySelector('#hello').hidden = false;
+        document.querySelector('#login').onclick = () => login(false);
+        if (bad === 'scope') document.querySelector('#hmsg').textContent = '드라이브에 저장하려면 구글 화면에서 네모 칸을 체크해 주세요.';
+        else if (bad === 'access_denied') document.querySelector('#hmsg').textContent = '로그인을 취소했어요. 준비되면 다시 눌러 주세요.';
+        return new Promise(() => {});
+      }
+      document.querySelector('#wait').hidden = false;
+      try { await prepare(); } finally { document.querySelector('#wait').hidden = true; }
+      const d = get('draft'); set('draft', null); return d;
+    },
+    async load() {
+      const [a, b] = await Promise.all([read(`지출!A${START}:H${END}`), read(`매출!A2:D${SEND}`)]);
+      return { rows: a.map(toRow).filter(r => r.date && r.amount), sales: b.map(v => ({ date: asDate(v[0]), card: Number(v[1]) || 0, cash: Number(v[2]) || 0, app: Number(v[3]) || 0 })).filter(s => s.date) };
+    },
+    async save(e) {
+      const all = await read(`지출!A${START}:H${END}`), p = done[e.id] || (done[e.id] = {});
+      let row = p.row || e.row, link = e.link || '';
+      if (e.row && !p.row) { const cur = all[e.row - START] && toRow(all[e.row - START], e.row - START); if (!same(cur, e.was || e)) throw new Error('시트가 그사이 바뀌었어요. 처음 화면으로 갔다가 다시 열어 주세요.'); }
+      if (!row) row = last(all, v => v && (v[2] || v[3])) + START;
+      if (row > END) throw new Error('지출 1,000건이 가득 찼어요. 시트를 새로 만들어야 해요.');
+      if (e.photoData) link = p.link || (p.link = await upload(e));
+      p.row = row;
+      const at = e.row ? (all[e.row - START][0] || now()) : now();
+      await write(sheet, `지출!A${row}:H${row}`, [[at, link, toSerial(e.date), e.amount, e.shop, e.cat, e.pay, e.memo]]);
+    },
+    async remove(e) {
+      const v = await read(`지출!A${e.row}:H${e.row}`);
+      if (!v[0] || !same(toRow(v[0], e.row - START), e)) throw new Error('시트가 그사이 바뀌었어요. 처음 화면으로 갔다가 다시 열어 주세요.');
+      await write(sheet, `지출!A${e.row}:H${e.row}`, [['', '', '', '', '', '', '', '']]);
+      const id = (/\/d\/([\w-]+)/.exec(e.link) || [])[1];
+      if (id) await api(`${DRIVE}/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: '{"trashed":true}' }).catch(() => {});
+    },
+    async sale(s) {
+      const v = await read(`매출!A2:A${SEND}`); let i = v.findIndex(x => asDate(x[0]) === s.date);
+      if (i < 0) i = last(v, x => x && x[0]);
+      if (i + 2 > SEND) throw new Error('매출 400일이 가득 찼어요. 시트를 새로 만들어야 해요.');
+      await write(sheet, `매출!A${i + 2}:D${i + 2}`, [[toSerial(s.date), s.card, s.cash, s.app]]);
+    },
+    async picture(e) {
+      const id = (/\/d\/([\w-]+)/.exec(e.link) || [])[1]; if (!id) return '';
+      return URL.createObjectURL(await (await api(`${DRIVE}/${id}?alt=media`)).blob());
+    },
+    open() { const a = document.createElement('a'); a.href = `https://docs.google.com/spreadsheets/d/${sheet}/edit`; a.target = '_blank'; a.rel = 'noopener'; a.click(); },
+    async xlsx(say) {
+      say('엑셀 파일을 만드는 중이에요.');
+      const b = await (await api(`${DRIVE}/${sheet}/export?mimeType=${encodeURIComponent('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')}`)).blob();
+      const f = new File([b], '사장님 장부.xlsx', { type: b.type });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) { try { return await navigator.share({ files: [f] }); } catch (x) { if (x.name === 'AbortError') return; } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      say('엑셀 파일을 받았어요.');
+    }
+  };
+})();
