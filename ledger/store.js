@@ -106,7 +106,9 @@ const STORE = (() => {
         if (!bad && get('linked') && !loop) return login(true);
         document.querySelector('#hello').hidden = false;
         document.querySelector('#login').onclick = () => login(false);
-        if (bad === 'scope') document.querySelector('#hmsg').textContent = '드라이브에 저장하려면 구글 화면에서 네모 칸을 체크해 주세요.';
+        const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\/|; wv\)/i.test(navigator.userAgent) || (/iPhone|iPad/.test(navigator.userAgent) && !/Safari\//.test(navigator.userAgent) && !navigator.standalone);
+        if (inApp) document.querySelector('#hmsg').textContent = '지금 창에서는 구글 로그인이 막혀요. 메뉴에서 크롬이나 사파리로 열어 주세요.';
+        else if (bad === 'scope') document.querySelector('#hmsg').textContent = '드라이브에 저장하려면 구글 화면에서 네모 칸을 체크해 주세요.';
         else if (bad === 'access_denied') document.querySelector('#hmsg').textContent = '로그인을 취소했어요. 준비되면 다시 눌러 주세요.';
         return new Promise(() => {});
       }
