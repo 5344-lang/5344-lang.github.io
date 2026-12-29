@@ -1,0 +1,7 @@
+<!doctype html><meta charset=utf-8><meta name=robots content=noindex><title>읽기 시험</title><div id=hello hidden><p id=hmsg></p><button id=login>구글로 시작하기</button></div><div id=wait hidden>준비 중</div><pre id=o>대기</pre>
+<script src="store.js"></script><script src="read.js"></script><script>
+const O=document.querySelector('#o');(async()=>{await STORE.start();O.textContent='시작\n';
+const j=await(await fetch('https://datasets-server.huggingface.co/first-rows?dataset=HumynLabs%2FKorean_Receipts_Dataset&config=default&split=train')).json();
+const from=+(new URLSearchParams(location.search).get('from')||0);
+for(const r of j.rows.slice(from,from+20)){try{const b=await(await fetch(r.row.image.src)).blob(),i=await createImageBitmap(b),k=Math.min(1,1800/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);const t0=Date.now(),t=await STORE.text(c.toDataURL('image/jpeg',.82));O.textContent+='#### '+r.row_idx+' '+(Date.now()-t0)+'ms\n'+t+'\n'}catch(e){O.textContent+='#### '+r.row_idx+' ERR '+e.message+'\n'}}O.textContent+='끝'})().catch(e=>O.textContent+='ERR '+e.message)
+</script>

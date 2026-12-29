@@ -131,6 +131,13 @@ const STORE = (() => {
       const at = e.row ? (all[e.row - START][0] || now()) : now();
       await write(sheet, `지출!A${row}:H${row}`, [[at, link, toSerial(e.date), e.amount, e.shop, e.cat, e.pay, e.memo]]);
     },
+    /* 사진 글자는 쓰는 사람 드라이브가 읽어요. 읽느라 만든 임시 문서는 바로 지워요. */
+    async text(photoData) {
+      const raw = await (await fetch(photoData)).blob();
+      const id = (await json(UP + '?uploadType=multipart&fields=id&ocrLanguage=ko', multipart({ name: '영수증 읽는 중', mimeType: 'application/vnd.google-apps.document', parents: [folder] }, raw))).id;
+      try { return await (await api(`${DRIVE}/${id}/export?mimeType=text%2Fplain`)).text(); }
+      finally { api(`${DRIVE}/${id}`, { method: 'DELETE' }).catch(() => {}); }
+    },
     async remove(e) {
       const v = await read(`지출!A${e.row}:H${e.row}`);
       if (!v[0] || !same(toRow(v[0], e.row - START), e)) throw new Error('시트가 그사이 바뀌었어요. 처음 화면으로 갔다가 다시 열어 주세요.');
